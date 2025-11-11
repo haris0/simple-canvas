@@ -1,7 +1,7 @@
 'use client';
 
 import Konva from "konva";
-import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
+import { useEffect, useMemo, useRef, useState, useLayoutEffect, useCallback } from "react";
 import { Layer, Rect, Stage, Transformer } from "react-konva";
 import { v4 as uuidv4 } from 'uuid';
 
@@ -26,8 +26,6 @@ interface Position {
   x: number;
   y: number;
 }
-
-
 
 export default function Home() {
   const [mode, setMode] = useState<Mode>(Mode.CURSOR);
@@ -57,18 +55,12 @@ export default function Home() {
     
     const pointerPos = stage.getPointerPosition();
     if (!pointerPos) return;
-    
-    const transformedPos: Position = {
-      x: pointerPos.x,
-      y: pointerPos.y
-    };
-
     setIsDrawing(true);
 
     const newShape: Shape = {
       id: uuidv4(),
-      x: transformedPos.x,
-      y: transformedPos.y,
+      x: pointerPos.x,
+      y: pointerPos.y,
       width: 0,
       height: 0,
       fill: 'white',
@@ -103,7 +95,7 @@ export default function Home() {
     });
   };
 
-  const handleStageMouseUp = () => {
+  const handleStageMouseUp = async () => {
     if (isDrawing && currentShape) {
       const shouldAdd = Math.abs(currentShape.width) > 10 || Math.abs(currentShape.height) > 10;
       
@@ -112,6 +104,15 @@ export default function Home() {
         setShapes(newShapes);
         setMode(Mode.CURSOR);
         setSelectedIds([currentShape.id]);
+
+        try {
+          fetch('/api/shape', {
+            method: 'POST',
+            body: JSON.stringify(currentShape),
+          });
+        } catch (error) {
+          
+        }
       }
       
       setIsDrawing(false);
@@ -119,25 +120,45 @@ export default function Home() {
     }
   };
 
-  const handleDragEnd = (e: Konva.KonvaEventObject<DragEvent>) => {
+  const handleDragEnd = useCallback((e: Konva.KonvaEventObject<DragEvent>) => {
     const id = e.target.id();
-    setShapes(prevShapes => 
-      prevShapes.map(shape => 
-        shape.id === id ? { ...shape, x: e.target.x(), y: e.target.y() } : shape
-      )
+    setShapes((prevShapes) => 
+      prevShapes.map((shape) => {
+        if(shape.id === id) {
+          const updatedShape = { ...shape, x: e.target.x(), y: e.target.y() };
+          try {
+            fetch(`/api/shape/${id}`, {
+              method: 'PATCH',
+              body: JSON.stringify(updatedShape),
+            });
+          } catch (error) {
+            console.error('Failed to update shape position:', error);
+          }
+          return updatedShape;
+        }
+        return shape;
+      })
     );
     if(currentShape?.id === id) {
       setCurrentShape(prev => prev ? ({ ...prev, x: e.target.x(), y: e.target.y() }) : null);
     }
-  };
+  }, [setShapes, currentShape]);
 
-  const handleRemoveShape = () => {
+  const handleRemoveShape = useCallback(async () => {
     if (selectedIds?.length) {
-      const newShapes = shapes.filter(s => !selectedIds.includes(s.id));
-      setShapes(newShapes);
-      setSelectedIds([]);
+      try {
+        const newShapes = shapes.filter(s => !selectedIds.includes(s.id));
+        setShapes(newShapes);
+        setSelectedIds([]);
+
+        await Promise.all(selectedIds.map(id => 
+          fetch(`/api/shape/${id}`, { method: 'DELETE' })
+        ));
+      } catch (error) {
+        console.error('Failed to delete shapes:', error);
+      }
     }
-  };
+  }, [selectedIds, shapes]);
 
   const handleShapeClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
     if(mode !== Mode.CURSOR ) return;
@@ -167,14 +188,23 @@ export default function Home() {
     setShapes((prevShapes) =>
       prevShapes.map((shape) => {
         if (shape.id === id) {
-          return {
-            ...shape,
+          const updatedShape = { ...shape,
             x: node.x(),
             y: node.y(),
             width: shape.width * scaleX,
             height: shape.height * scaleY,
             rotation: node.rotation(),
           };
+          console.log('Updating shape transform:', updatedShape);
+          try {
+            fetch(`/api/shape/${id}`, {
+              method: 'PATCH',
+              body: JSON.stringify(updatedShape),
+            });
+          } catch (error) {
+            console.error('Failed to update shape transform:', error);
+          }
+          return updatedShape;
         }
         return shape;
       })
@@ -220,7 +250,7 @@ export default function Home() {
   // Add keyboard event listener for deleting shapes
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.key === 'Delete') && selectedIds.length > 0) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length > 0) {
         handleRemoveShape();
       } else if (e.key === 'Escape') {
         setSelectedIds([]);
@@ -237,7 +267,24 @@ export default function Home() {
     setCanvasSize({
       width: window.innerWidth,
       height: window.innerHeight
-    })
+    });
+
+    try {
+      const fetchShapes = async () => {
+        const response = await fetch('/api/shape');
+        const result = await response.json();
+        console.log('Fetched shapes:', result);
+        if (result.shapes) {
+          setShapes(result.shapes.map((shape: any) => ({
+            id: shape.id,
+            ...shape.object
+          })));
+        }
+      };
+      fetchShapes();
+    } catch (error) {
+      console.error('Error fetching shapes:', error);
+    }
   }, []);
 
   return (
@@ -306,7 +353,12 @@ export default function Home() {
                 strokeWidth={shape.strokeWidth}
                 draggable={mode === Mode.CURSOR}
                 onClick={handleShapeClick}
-                ref={(node) => {node && rectRefs.current.set(shape.id, node)}}
+                rotation={shape.rotation}
+                ref={(node) => {
+                  if (node) {
+                    rectRefs.current.set(shape.id, node);
+                  }
+                }}
                 onDragEnd={handleDragEnd}
                 onTransformEnd={handleTransformEnd}
               />
