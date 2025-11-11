@@ -1,7 +1,7 @@
 'use client';
 
 import Konva from "konva";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { Layer, Rect, Stage, Transformer } from "react-konva";
 import { v4 as uuidv4 } from 'uuid';
 
@@ -27,12 +27,7 @@ interface Position {
   y: number;
 }
 
-const CardStyle: React.CSSProperties = {
-  background: 'white',
-  borderRadius: 12,
-  padding: '12px 16px',
-  boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06)'
-};
+
 
 export default function Home() {
   const [mode, setMode] = useState<Mode>(Mode.CURSOR);
@@ -201,19 +196,12 @@ export default function Home() {
     };
   }, [selectedIds, shapes]);
 
-  const toolbarButtonStyle = (isActive: boolean): React.CSSProperties => ({
-    padding: '8px 12px',
-    border: 'none',
-    borderRadius: 8,
-    background: isActive ? 'lightskyblue' : '#f3f4f6',
-    color: isActive ? 'white' : '#1f2937',
-    cursor: 'pointer',
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    fontSize: 14,
-    fontWeight: 500
-  });
+  const toolbarButtonStyle = (isActive: boolean): string => {
+    const baseStyles = 'px-3 py-2 border-none rounded-lg cursor-pointer flex items-center gap-1.5 text-sm font-medium';
+    const activeStyles = 'bg-sky-400 text-white';
+    const inactiveStyles = 'bg-gray-100 text-gray-800';
+    return `${baseStyles} ${isActive ? activeStyles : inactiveStyles}`;
+  };
 
   // Update transformer when selection changes
   useEffect(() => {
@@ -245,7 +233,7 @@ export default function Home() {
     };
   }, [selectedIds, handleRemoveShape]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCanvasSize({
       width: window.innerWidth,
       height: window.innerHeight
@@ -253,49 +241,32 @@ export default function Home() {
   }, []);
 
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', background: '#f3f4f6', cursor: mode !== Mode.CURSOR ? 'crosshair' : 'default' }}>
+    <div className={`w-screen h-screen overflow-hidden bg-gray-100 ${mode !== Mode.CURSOR ? 'cursor-crosshair' : 'cursor-default'}`}>
       {/* Toolbar */}
-      <div style={{
-        position: 'fixed',
-        top: 20,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        display: 'flex',
-        gap: 8,
-        zIndex: 1000,
-        cursor: 'default',
-        ...CardStyle
-      }}>
-        <button onClick={() => setMode(Mode.CURSOR)} style={toolbarButtonStyle(mode === Mode.CURSOR)}>
+      <div className="fixed top-5 left-1/2 -translate-x-1/2 flex gap-2 z-50 cursor-default bg-white rounded-xl p-3 shadow-md">
+        <button onClick={() => setMode(Mode.CURSOR)} className={toolbarButtonStyle(mode === Mode.CURSOR)}>
           Cursor
         </button>
-        <button onClick={() => setMode(Mode.RECTANGLE)} style={toolbarButtonStyle(mode === Mode.RECTANGLE)}>
+        <button onClick={() => setMode(Mode.RECTANGLE)} className={toolbarButtonStyle(mode === Mode.RECTANGLE)}>
           Rectangle
         </button>
       </div>
 
       {/* Shape Settings Panel */}
       {selectedIds?.length === 1 && (
-        <div style={{
-          position: 'fixed',
-          top: 100,
-          left: 20,
-          zIndex: 1000,
-          minWidth: 200,
-          ...CardStyle
-        }}>
-          <h3 style={{ margin: '0 0 10px 0' }}>
+        <div className="fixed top-24 left-5 z-50 min-w-[200px] bg-white rounded-xl p-3 shadow-md">
+          <h3 className="m-0 mb-2.5">
             Shape Settings
           </h3>
           
           {selectedMeasurements && (
-            <div style={{ marginBottom: 16, padding: 12, background: '#f9fafb', borderRadius: 8 }}>
-              <h4 style={{ margin: '0 0 8px 0', color: 'grey' }}>
+            <div className="mb-4 p-3 bg-gray-50 rounded-lg">
+              <h4 className="m-0 mb-2 text-gray-500">
                 Measurements
               </h4>
               {Object.entries(selectedMeasurements).map(([key, value]) => (
-                <div key={key} style={{ display: 'flex', fontSize: 13, justifyContent: 'space-between' }}>
-                  <span style={{ color: 'grey', textTransform: 'capitalize' }}>{key}:</span>
+                <div key={key} className="flex text-sm justify-between">
+                  <span className="text-gray-500 capitalize">{key}:</span>
                   <span>{value}px</span>
                 </div>
               ))}
@@ -304,15 +275,7 @@ export default function Home() {
           
           <button
             onClick={handleRemoveShape}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              border: 'none',
-              borderRadius: 8,
-              background: 'lightcoral',
-              color: 'white',
-              cursor: 'pointer',
-            }}
+            className="w-full px-3 py-2 border-none rounded-lg bg-red-400 text-white cursor-pointer"
           >
             Remove Shape
           </button>
